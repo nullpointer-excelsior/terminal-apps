@@ -9,12 +9,12 @@ from .libs.cli import userinput_argument, model_option
 from .libs.llm import invoke_llm
 from .libs.context import CLIContext
 
-TTS_MODEL = "tts-1"
+TTS_MODEL = "gpt-4o-mini-tts"
 TTS_AUDIO_FORMAT = "mp3"
 TTS_CHAR_LIMIT = 4096
 
-VALID_VOICES = ["alloy", "echo", "fable", "onyx", "nova", "shimmer"]
-DEFAULT_VOICE = "alloy"
+VALID_VOICES = ["alloy", "ash", "ballad", "cedar", "coral", "echo", "fable", "marin", "nova", "onyx", "sage", "shimmer", "verse"]
+DEFAULT_VOICE = "marin"
 
 SUMMARIZE_PROMPT = """
 Summarize the following text concisely, preserving the key information.
