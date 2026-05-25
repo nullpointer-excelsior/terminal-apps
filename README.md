@@ -14,6 +14,8 @@ This repository contains a collection of command-line tools powered by AI, desig
     -   `screenshot`: Capture screenshots and process them with AI.
     -   `commit-generator`: Generate semantic commit messages.
     -   `transcribe`: Transcribe audio files to text.
+    -   `scan-deps`: Scan a file for internal dependencies using LangGraph.
+    -   `speech`: Convert text or markdown files to speech and play them.
 -   **`audio`**: Tools for recording and manipulating audio.
     -   `record`: Record audio in MP3 format with pause and resume options.
 -   **`filekit`**: Tools for files and source code exploration.
@@ -75,6 +77,18 @@ uv run python -m audio --help
 
 -   **`--copy`, `-c`**: Copies the response to the clipboard.
 -   **`--language`, `-l`**: Selects the language of the audio (e.g., "en", "es").
+
+### `ai scan-deps` Parameters
+
+-   **`filename`**: The file path to scan for internal dependencies.
+-   **`--json`**: Outputs the dependency list in JSON format.
+-   **`--plain/--no-plain`**: Toggles between a plain list of files and a more verbose output.
+
+### `ai speech` Parameters
+
+-   **`--voice`, `-v`**: Selects the TTS voice (e.g., `alloy`, `ash`, `ballad`, `cedar`, `coral`, `echo`, `fable`, `marin`, `nova`, `onyx`, `sage`, `shimmer`, `verse`).
+-   **`--summarize`, `-s`**: Summarizes the text before converting it to speech.
+-   **`--language`, `-l`**: Specifies the output language using an ISO 639-1 code (e.g., `es`, `en`, `fr`). Default is `es`.
 
 ### `ai dev` Parameters
 
