@@ -12,6 +12,7 @@ from .libs.context import CLIContext
 TTS_MODEL = "gpt-4o-mini-tts"
 TTS_AUDIO_FORMAT = "mp3"
 TTS_CHAR_LIMIT = 4096
+MARKDOWN_CLEAN_MODEL = "gpt-4.1-mini"
 
 VALID_VOICES = ["alloy", "ash", "ballad", "cedar", "coral", "echo", "fable", "marin", "nova", "onyx", "sage", "shimmer", "verse"]
 DEFAULT_VOICE = "marin"
@@ -29,6 +30,20 @@ Translate the following text to {language}.
 Return only the translated text, without any preamble or explanation.
 
 Text:
+{text}
+"""
+
+CLEAN_MARKDOWN_PROMPT = """
+Convert the following markdown document into clean, natural spoken text suitable for text-to-speech narration.
+Rules:
+- Remove all markdown syntax (headers #, bold **, italic _, code blocks, bullet points, horizontal rules, etc.)
+- Convert lists into flowing sentences or paragraphs
+- Expand inline code or code blocks with a brief verbal description when relevant, or omit them if they are purely technical noise
+- Preserve the logical structure and meaning of the content
+- Do not add commentary, preamble, or conclusions
+- Return only the cleaned plain text
+
+Markdown:
 {text}
 """
 
@@ -83,6 +98,13 @@ def run_translate(text: str, language: str, model: str, context: CLIContext) -> 
     return invoke_llm(prompt, model=model)
 
 
+def run_clean_markdown(text: str, context: CLIContext) -> str:
+    """Strip markdown syntax and convert to natural spoken text using the LLM."""
+    context.info("Cleaning markdown for speech...", fg="cyan")
+    prompt = CLEAN_MARKDOWN_PROMPT.format(text=text)
+    return invoke_llm(prompt, model=MARKDOWN_CLEAN_MODEL)
+
+
 @click.command(help="Convert text to speech and play it")
 @click.pass_context
 @userinput_argument()
@@ -95,6 +117,8 @@ def speech(ctx, userinput: str, model: str, voice: str, summarize: bool, transla
 
     if os.path.isfile(userinput):
         text = Path(userinput).read_text()
+        if Path(userinput).suffix.lower() == ".md":
+            text = run_clean_markdown(text, context=context)
     else:
         text = userinput
 
