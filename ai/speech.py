@@ -1,0 +1,118 @@
+import os
+import subprocess
+import tempfile
+from pathlib import Path
+
+import click
+
+from .libs.cli import userinput_argument, model_option
+from .libs.llm import invoke_llm
+from .libs.context import CLIContext
+
+TTS_MODEL = "tts-1"
+TTS_AUDIO_FORMAT = "mp3"
+TTS_CHAR_LIMIT = 4096
+
+VALID_VOICES = ["alloy", "echo", "fable", "onyx", "nova", "shimmer"]
+DEFAULT_VOICE = "alloy"
+
+SUMMARIZE_PROMPT = """
+Summarize the following text concisely, preserving the key information.
+Return only the summary, without any preamble or explanation.
+
+Text:
+{text}
+"""
+
+TRANSLATE_PROMPT = """
+Translate the following text to {language}.
+Return only the translated text, without any preamble or explanation.
+
+Text:
+{text}
+"""
+
+
+def synthesize_speech(text: str, voice: str) -> bytes:
+    """Call the OpenAI TTS API and return audio bytes.
+
+    This function is the single integration point for TTS. To add a new
+    provider, replace the implementation here without touching command logic.
+    """
+    from openai import OpenAI
+
+    client = OpenAI()
+    response = client.audio.speech.create(
+        model=TTS_MODEL,
+        voice=voice,  # type: ignore[arg-type]
+        input=text,
+    )
+    return response.content
+
+
+def play_audio(audio_bytes: bytes) -> None:
+    """Write audio bytes to a temp file and play it, then delete the file."""
+    with tempfile.NamedTemporaryFile(suffix=f".{TTS_AUDIO_FORMAT}", delete=False) as tmp:
+        tmp_path = tmp.name
+        tmp.write(audio_bytes)
+
+    try:
+        if os.path.exists("/usr/bin/afplay"):
+            subprocess.run(["afplay", tmp_path], check=True)
+        elif os.path.exists("/usr/bin/aplay"):
+            subprocess.run(["aplay", tmp_path], check=True)
+        else:
+            raise RuntimeError(
+                "No supported audio player found. Install 'afplay' (macOS) or 'aplay' (Linux)."
+            )
+    finally:
+        os.unlink(tmp_path)
+
+
+def run_summarize(text: str, model: str, context: CLIContext) -> str:
+    """Summarize text using the LLM and return the result."""
+    context.info("Summarizing text...", fg="cyan")
+    prompt = SUMMARIZE_PROMPT.format(text=text)
+    return invoke_llm(prompt, model=model)
+
+
+def run_translate(text: str, language: str, model: str, context: CLIContext) -> str:
+    """Translate text to the target language using the LLM and return the result."""
+    context.info(f"Translating text to {language}...", fg="cyan")
+    prompt = TRANSLATE_PROMPT.format(language=language, text=text)
+    return invoke_llm(prompt, model=model)
+
+
+@click.command(help="Convert text to speech and play it")
+@click.pass_context
+@userinput_argument()
+@model_option()
+@click.option("--voice", "-v", type=click.Choice(VALID_VOICES), default=DEFAULT_VOICE, help="TTS voice")
+@click.option("--summarize", "-s", is_flag=True, help="Summarize text before TTS")
+@click.option("--translate", "-tr", type=str, default=None, help="Translate text to this language before TTS")
+def speech(ctx, userinput: str, model: str, voice: str, summarize: bool, translate: str | None) -> None:
+    context: CLIContext = ctx.obj["context"]
+
+    if os.path.isfile(userinput):
+        text = Path(userinput).read_text()
+    else:
+        text = userinput
+
+    if not text.strip():
+        raise click.BadArgumentUsage("Input text cannot be empty.")
+
+    if summarize:
+        text = run_summarize(text, model=model, context=context)
+
+    if translate:
+        text = run_translate(text, language=translate, model=model, context=context)
+
+    if len(text) > TTS_CHAR_LIMIT:
+        raise click.UsageError(
+            f"Input text exceeds the {TTS_CHAR_LIMIT}-character limit for TTS synthesis "
+            f"({len(text)} characters). Consider using --summarize to shorten it first."
+        )
+
+    context.info("Synthesizing speech...", fg="cyan")
+    audio_bytes = synthesize_speech(text, voice=voice)
+    play_audio(audio_bytes)

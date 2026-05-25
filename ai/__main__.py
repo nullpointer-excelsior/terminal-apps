@@ -3,6 +3,7 @@ from .dependency_scanner import scan_deps
 from .english import english
 from .libs.cli import model_option
 from .screenshot import screenshot
+from .speech import speech
 from .text import grammar, translate, question, summarize, transcribe
 from .libs.context import CLIContext
 from .libs.display import RichDisplayStrategy, PlainDisplayStrategy, JSONDisplayStrategy
@@ -38,6 +39,7 @@ cli.add_command(screenshot)
 cli.add_command(commit_generator)
 cli.add_command(transcribe)
 cli.add_command(scan_deps)
+cli.add_command(speech)
 
 if __name__ == "__main__":
     cli()
