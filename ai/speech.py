@@ -17,6 +17,46 @@ MARKDOWN_CLEAN_MODEL = "gpt-4.1-mini"
 VALID_VOICES = ["alloy", "ash", "ballad", "cedar", "coral", "echo", "fable", "marin", "nova", "onyx", "sage", "shimmer", "verse"]
 DEFAULT_VOICE = "marin"
 
+ISO_639_1_LANGUAGES: dict[str, str] = {
+    "af": "Afrikaans",
+    "ar": "Arabic",
+    "bn": "Bengali",
+    "cs": "Czech",
+    "da": "Danish",
+    "de": "German",
+    "el": "Greek",
+    "en": "English",
+    "es": "Spanish",
+    "fa": "Persian",
+    "fi": "Finnish",
+    "fr": "French",
+    "gu": "Gujarati",
+    "he": "Hebrew",
+    "hi": "Hindi",
+    "hu": "Hungarian",
+    "id": "Indonesian",
+    "it": "Italian",
+    "ja": "Japanese",
+    "ko": "Korean",
+    "mr": "Marathi",
+    "nl": "Dutch",
+    "no": "Norwegian",
+    "pl": "Polish",
+    "pt": "Portuguese",
+    "ro": "Romanian",
+    "ru": "Russian",
+    "sv": "Swedish",
+    "sw": "Swahili",
+    "ta": "Tamil",
+    "te": "Telugu",
+    "th": "Thai",
+    "tr": "Turkish",
+    "uk": "Ukrainian",
+    "ur": "Urdu",
+    "vi": "Vietnamese",
+    "zh": "Chinese",
+}
+
 SUMMARIZE_PROMPT = """
 Summarize the following text concisely, preserving the key information.
 Return only the summary, without any preamble or explanation.
@@ -111,8 +151,8 @@ def run_clean_markdown(text: str, context: CLIContext) -> str:
 @model_option()
 @click.option("--voice", "-v", type=click.Choice(VALID_VOICES), default=DEFAULT_VOICE, help="TTS voice")
 @click.option("--summarize", "-s", is_flag=True, help="Summarize text before TTS")
-@click.option("--translate", "-tr", type=str, default=None, help="Translate text to this language before TTS")
-def speech(ctx, userinput: str, model: str, voice: str, summarize: bool, translate: str | None) -> None:
+@click.option("--language", "-l", type=click.Choice(list(ISO_639_1_LANGUAGES.keys())), default="es", show_default=True, help="Output language ISO 639-1 code (e.g. es, en, fr)")
+def speech(ctx, userinput: str, model: str, voice: str, summarize: bool, language: str) -> None:
     context: CLIContext = ctx.obj["context"]
 
     if os.path.isfile(userinput):
@@ -128,8 +168,7 @@ def speech(ctx, userinput: str, model: str, voice: str, summarize: bool, transla
     if summarize:
         text = run_summarize(text, model=model, context=context)
 
-    if translate:
-        text = run_translate(text, language=translate, model=model, context=context)
+    text = run_translate(text, language=ISO_639_1_LANGUAGES[language], model=model, context=context)
 
     if len(text) > TTS_CHAR_LIMIT:
         raise click.UsageError(
