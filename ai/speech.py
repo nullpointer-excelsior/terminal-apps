@@ -1,13 +1,15 @@
 import math
+import operator
 import os
 import subprocess
 import tempfile
 from pathlib import Path
-from typing import TypedDict
+from typing import Annotated, TypedDict
 
 import click
 from langchain_openai import ChatOpenAI
 from langgraph.graph import END, START, StateGraph
+from langgraph.types import Send
 
 from .libs.cli import userinput_argument, model_option
 from .libs.llm import invoke_llm
@@ -113,6 +115,15 @@ class TextSplitState(TypedDict):
     chunks: list[str]
 
 
+class SpeechPipelineState(TypedDict):
+    text: str
+    voice: str
+    num_chunks: int
+    chunks: list[str]
+    audio_results: Annotated[list[tuple[int, bytes]], operator.add]
+    sorted_audio: list[tuple[int, bytes]]
+
+
 def calculate_chunks_needed(text: str) -> int:
     """Return the minimum number of chunks to fit text within TTS_CHAR_LIMIT."""
     return math.ceil(len(text) / TTS_CHAR_LIMIT)
@@ -141,6 +152,53 @@ def run_split_text(text: str, num_chunks: int) -> list[str]:
     graph = workflow.compile()
     result = graph.invoke({"text": text, "num_chunks": num_chunks, "chunks": []})
     return result["chunks"]
+
+
+def map_to_synthesis(state: SpeechPipelineState) -> list[Send]:
+    """Dispatch one Send per chunk to synthesize_node in parallel."""
+    return [
+        Send("synthesize_node", {"index": i, "chunk": chunk, "voice": state["voice"]})
+        for i, chunk in enumerate(state["chunks"])
+    ]
+
+
+def synthesize_node(state: dict) -> dict:
+    """Worker node: synthesize a single chunk and return (index, audio_bytes)."""
+    audio_bytes: bytes = synthesize_speech(state["chunk"], voice=state["voice"])
+    return {"audio_results": [(state["index"], audio_bytes)]}
+
+
+def collect_audio_node(state: SpeechPipelineState) -> dict:
+    """Fan-in node: sort all parallel audio results by index."""
+    sorted_results = sorted(state["audio_results"], key=lambda x: x[0])
+    return {"sorted_audio": sorted_results}
+
+
+def build_speech_graph():
+    """Build and compile the parallel TTS LangGraph."""
+    graph = StateGraph(SpeechPipelineState)
+    graph.add_node("split_node", split_node)
+    graph.add_node("synthesize_node", synthesize_node)
+    graph.add_node("collect_audio_node", collect_audio_node)
+    graph.add_edge(START, "split_node")
+    graph.add_conditional_edges("split_node", map_to_synthesis, ["synthesize_node"])
+    graph.add_edge("synthesize_node", "collect_audio_node")
+    graph.add_edge("collect_audio_node", END)
+    return graph.compile()
+
+
+def run_speech_pipeline(text: str, num_chunks: int, voice: str) -> dict:
+    """Execute the full speech pipeline and return sorted audio_results."""
+    graph = build_speech_graph()
+    initial_state: SpeechPipelineState = {
+        "text": text,
+        "voice": voice,
+        "num_chunks": num_chunks,
+        "chunks": [],
+        "audio_results": [],
+        "sorted_audio": [],
+    }
+    return graph.invoke(initial_state)
 
 
 def synthesize_speech(text: str, voice: str) -> bytes:
@@ -228,12 +286,10 @@ def speech(ctx, userinput: str, model: str, voice: str, summarize: bool, languag
     if len(text) > TTS_CHAR_LIMIT:
         num_chunks = calculate_chunks_needed(text)
         context.info(f"Text exceeds {TTS_CHAR_LIMIT} chars. Splitting into {num_chunks} parts...", fg="yellow")
-        chunks = run_split_text(text, num_chunks)
+        result = run_speech_pipeline(text, num_chunks, voice)
+        for i, (_, audio_bytes) in enumerate(result["sorted_audio"], start=1):
+            context.info(f"Playing part {i}/{len(result['sorted_audio'])}...", fg="cyan")
+            play_audio(audio_bytes)
     else:
-        chunks = [text]
-
-    for i, chunk in enumerate(chunks, start=1):
-        if len(chunks) > 1:
-            context.info(f"Synthesizing part {i}/{len(chunks)}...", fg="cyan")
-        audio_bytes = synthesize_speech(chunk, voice=voice)
+        audio_bytes = synthesize_speech(text, voice=voice)
         play_audio(audio_bytes)
