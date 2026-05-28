@@ -264,8 +264,8 @@ def run_clean_markdown(text: str, context: CLIContext) -> str:
 @model_option()
 @click.option("--voice", "-v", type=click.Choice(VALID_VOICES), default=DEFAULT_VOICE, help="TTS voice")
 @click.option("--summarize", "-s", is_flag=True, help="Summarize text before TTS")
-@click.option("--language", "-l", type=click.Choice(list(ISO_639_1_LANGUAGES.keys())), default="es", show_default=True, help="Output language ISO 639-1 code (e.g. es, en, fr)")
-def speech(ctx, userinput: str, model: str, voice: str, summarize: bool, language: str) -> None:
+@click.option("--language", "-l", type=click.Choice(list(ISO_639_1_LANGUAGES.keys())), default=None, help="Output language ISO 639-1 code (e.g. es, en, fr). If omitted, no translation is performed.")
+def speech(ctx, userinput: str, model: str, voice: str, summarize: bool, language: str | None) -> None:
     context: CLIContext = ctx.obj["context"]
 
     if os.path.isfile(userinput):
@@ -281,7 +281,8 @@ def speech(ctx, userinput: str, model: str, voice: str, summarize: bool, languag
     if summarize:
         text = run_summarize(text, model=model, context=context)
 
-    text = run_translate(text, language=ISO_639_1_LANGUAGES[language], model=model, context=context)
+    if language is not None:
+        text = run_translate(text, language=ISO_639_1_LANGUAGES[language], model=model, context=context)
 
     if len(text) > TTS_CHAR_LIMIT:
         num_chunks = calculate_chunks_needed(text)
