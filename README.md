@@ -45,6 +45,30 @@ uv run python -m filekit --help
 uv run python -m audio --help
 ```
 
+## Development and Testing
+
+This project uses `pytest` for unit testing and `uv` for dependency management.
+
+### Running Tests
+
+Tests are isolated and use mocks for all external APIs and system commands.
+
+```shell
+# Run all tests
+uv run pytest
+
+# Run with coverage report
+uv run pytest --cov=ai --cov=filekit --cov-report=term-missing
+
+# Run a specific test file
+uv run pytest tests/ai/test_llm.py
+```
+
+### Test Suite Structure
+
+-   `tests/ai/`: Unit tests for LLM factory, speech pipeline, and CLI helpers.
+-   `tests/filekit/`: Unit tests for markdown utilities and system command wrappers.
+-   `tests/conftest.py`: Shared fixtures and global mocks for LLMs and subprocesses.
 
 ## Parameter Explanations
 
@@ -88,7 +112,7 @@ uv run python -m audio --help
 
 -   **`--voice`, `-v`**: Selects the TTS voice (e.g., `alloy`, `ash`, `ballad`, `cedar`, `coral`, `echo`, `fable`, `marin`, `nova`, `onyx`, `sage`, `shimmer`, `verse`).
 -   **`--summarize`, `-s`**: Summarizes the text before converting it to speech.
--   **`--language`, `-l`**: Specifies the output language using an ISO 639-1 code (e.g., `es`, `en`, `fr`). Default is `es`.
+-   **`--language`, `-l`**: Specifies the output language using an ISO 639-1 code (e.g., `es`, `en`, `fr`).
 
 ### `ai dev` Parameters
 
