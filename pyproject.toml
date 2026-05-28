@@ -16,4 +16,5 @@ dependencies = [
     "rich>=15.0.0",
     "sounddevice>=0.5.5",
     "soundfile>=0.13.1",
+    "langgraph>=1.1.6",
 ]

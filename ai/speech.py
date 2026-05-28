@@ -1,9 +1,13 @@
+import math
 import os
 import subprocess
 import tempfile
 from pathlib import Path
+from typing import TypedDict
 
 import click
+from langchain_openai import ChatOpenAI
+from langgraph.graph import END, START, StateGraph
 
 from .libs.cli import userinput_argument, model_option
 from .libs.llm import invoke_llm
@@ -13,6 +17,8 @@ TTS_MODEL = "gpt-4o-mini-tts"
 TTS_AUDIO_FORMAT = "mp3"
 TTS_CHAR_LIMIT = 4096
 MARKDOWN_CLEAN_MODEL = "gpt-4.1-mini"
+TEXT_SPLITTER_MODEL = "gpt-4.1-mini"
+TEXT_CHUNK_SEPARATOR = "---CHUNK---"
 
 VALID_VOICES = ["alloy", "ash", "ballad", "cedar", "coral", "echo", "fable", "marin", "nova", "onyx", "sage", "shimmer", "verse"]
 DEFAULT_VOICE = "marin"
@@ -86,6 +92,55 @@ Rules:
 Markdown:
 {text}
 """
+
+
+SPLIT_TEXT_PROMPT = """You are a text segmentation expert. Split the following text into exactly {num_chunks} parts.
+Rules:
+- Each part must be semantically coherent and self-contained
+- Never cut in the middle of a sentence or idea
+- Each part must be under {TTS_CHAR_LIMIT} characters
+- Separate each part with the exact marker: ---CHUNK---
+- Do not add numbering, preamble, or any explanation
+- Return only the separated parts
+
+Text:
+{text}"""
+
+
+class TextSplitState(TypedDict):
+    text: str
+    num_chunks: int
+    chunks: list[str]
+
+
+def calculate_chunks_needed(text: str) -> int:
+    """Return the minimum number of chunks to fit text within TTS_CHAR_LIMIT."""
+    return math.ceil(len(text) / TTS_CHAR_LIMIT)
+
+
+def split_node(state: TextSplitState) -> dict:
+    """LangGraph node that splits text into semantically coherent chunks using an LLM."""
+    prompt = SPLIT_TEXT_PROMPT.format(
+        num_chunks=state["num_chunks"],
+        TTS_CHAR_LIMIT=TTS_CHAR_LIMIT,
+        text=state["text"],
+    )
+    llm = ChatOpenAI(model=TEXT_SPLITTER_MODEL)
+    response = llm.invoke(prompt)
+    raw = response.content if hasattr(response, "content") else str(response)
+    chunks = [chunk.strip() for chunk in raw.split(TEXT_CHUNK_SEPARATOR) if chunk.strip()]
+    return {"chunks": chunks}
+
+
+def run_split_text(text: str, num_chunks: int) -> list[str]:
+    """Orchestrate the LangGraph split workflow and return the list of chunks."""
+    workflow = StateGraph(TextSplitState)
+    workflow.add_node("split_node", split_node)
+    workflow.add_edge(START, "split_node")
+    workflow.add_edge("split_node", END)
+    graph = workflow.compile()
+    result = graph.invoke({"text": text, "num_chunks": num_chunks, "chunks": []})
+    return result["chunks"]
 
 
 def synthesize_speech(text: str, voice: str) -> bytes:
@@ -171,11 +226,14 @@ def speech(ctx, userinput: str, model: str, voice: str, summarize: bool, languag
     text = run_translate(text, language=ISO_639_1_LANGUAGES[language], model=model, context=context)
 
     if len(text) > TTS_CHAR_LIMIT:
-        raise click.UsageError(
-            f"Input text exceeds the {TTS_CHAR_LIMIT}-character limit for TTS synthesis "
-            f"({len(text)} characters). Consider using --summarize to shorten it first."
-        )
+        num_chunks = calculate_chunks_needed(text)
+        context.info(f"Text exceeds {TTS_CHAR_LIMIT} chars. Splitting into {num_chunks} parts...", fg="yellow")
+        chunks = run_split_text(text, num_chunks)
+    else:
+        chunks = [text]
 
-    context.info("Synthesizing speech...", fg="cyan")
-    audio_bytes = synthesize_speech(text, voice=voice)
-    play_audio(audio_bytes)
+    for i, chunk in enumerate(chunks, start=1):
+        if len(chunks) > 1:
+            context.info(f"Synthesizing part {i}/{len(chunks)}...", fg="cyan")
+        audio_bytes = synthesize_speech(chunk, voice=voice)
+        play_audio(audio_bytes)
