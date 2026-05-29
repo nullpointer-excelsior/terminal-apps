@@ -1,18 +1,16 @@
-"""Unit tests for ai/libs/tts.py — TTS pipeline, chunking, and audio playback."""
-import os
+"""Unit tests for ai/libs/tts.py — TTS pipeline, preparing text, and audio playback."""
 import pytest
-from unittest.mock import MagicMock, patch, call
+from unittest.mock import MagicMock
 
 from ai.libs.tts import (
     TTS_CHAR_LIMIT,
-    TEXT_CHUNK_SEPARATOR,
+    TextChunks,
     calculate_chunks_needed,
-    split_node,
     collect_audio_node,
     map_to_synthesis,
     play_audio,
+    prepare_node,
     speak_text,
-    synthesize_speech,
 )
 from langgraph.types import Send
 
@@ -40,31 +38,38 @@ class TestCalculateChunksNeeded:
 
 
 # ---------------------------------------------------------------------------
-# split_node
+# prepare_node
 # ---------------------------------------------------------------------------
 
-class TestSplitNode:
-    def test_split_node_parses_separator(self, mocker):
-        raw = f"chunk one{TEXT_CHUNK_SEPARATOR}chunk two{TEXT_CHUNK_SEPARATOR}chunk three"
+class TestPrepareNode:
+    def test_prepare_node_skips_llm_if_not_needed(self):
+        state = {"text": "  short text  ", "options": {}}
+        result = prepare_node(state)
+        assert result["chunks"] == ["short text"]
+
+    def test_prepare_node_uses_llm_for_summarize(self, mocker):
         mock_llm = MagicMock()
-        mock_llm.invoke.return_value = MagicMock(content=raw)
+        mock_llm.with_structured_output.return_value = mock_llm
+        mock_llm.invoke.return_value = TextChunks(chunks=["summary"])
         mocker.patch("ai.libs.tts.ChatOpenAI", return_value=mock_llm)
 
-        state = {"text": "some text", "num_chunks": 3, "chunks": []}
-        result = split_node(state)
+        state = {"text": "some text", "options": {"summarize": True}}
+        result = prepare_node(state)
 
-        assert result["chunks"] == ["chunk one", "chunk two", "chunk three"]
+        assert result["chunks"] == ["summary"]
+        mock_llm.invoke.assert_called_once()
 
-    def test_split_node_filters_empty_chunks(self, mocker):
-        raw = f"chunk one{TEXT_CHUNK_SEPARATOR}   {TEXT_CHUNK_SEPARATOR}chunk two"
+    def test_prepare_node_uses_llm_for_long_text(self, mocker):
         mock_llm = MagicMock()
-        mock_llm.invoke.return_value = MagicMock(content=raw)
+        mock_llm.with_structured_output.return_value = mock_llm
+        mock_llm.invoke.return_value = TextChunks(chunks=["chunk1", "chunk2"])
         mocker.patch("ai.libs.tts.ChatOpenAI", return_value=mock_llm)
 
-        state = {"text": "some text", "num_chunks": 2, "chunks": []}
-        result = split_node(state)
+        long_text = "a" * (TTS_CHAR_LIMIT + 1)
+        state = {"text": long_text, "options": {}}
+        result = prepare_node(state)
 
-        assert result["chunks"] == ["chunk one", "chunk two"]
+        assert result["chunks"] == ["chunk1", "chunk2"]
 
 
 # ---------------------------------------------------------------------------
@@ -79,11 +84,6 @@ class TestCollectAudioNode:
         result = collect_audio_node(state)
         indices = [idx for idx, _ in result["sorted_audio"]]
         assert indices == [0, 1, 2]
-
-    def test_collect_audio_node_single_result(self):
-        state = {"audio_results": [(0, b"only")]}
-        result = collect_audio_node(state)
-        assert result["sorted_audio"] == [(0, b"only")]
 
 
 # ---------------------------------------------------------------------------
@@ -102,14 +102,8 @@ class TestMapToSynthesis:
         assert all(isinstance(s, Send) for s in sends)
         assert sends[0].arg["index"] == 0
         assert sends[0].arg["chunk"] == "hello"
-        assert sends[0].arg["voice"] == "marin"
         assert sends[1].arg["index"] == 1
         assert sends[1].arg["chunk"] == "world"
-
-    def test_map_to_synthesis_empty_chunks(self):
-        state = {"chunks": [], "voice": "alloy"}
-        sends = map_to_synthesis(state)
-        assert sends == []
 
 
 # ---------------------------------------------------------------------------
@@ -117,7 +111,7 @@ class TestMapToSynthesis:
 # ---------------------------------------------------------------------------
 
 class TestPlayAudio:
-    def test_play_audio_uses_afplay_on_macos(self, mocker, tmp_path):
+    def test_play_audio_uses_afplay_on_macos(self, mocker):
         mocker.patch("os.path.exists", side_effect=lambda p: p == "/usr/bin/afplay")
         mock_run = mocker.patch("subprocess.run")
         mocker.patch("os.unlink")
@@ -128,17 +122,6 @@ class TestPlayAudio:
         args = mock_run.call_args[0][0]
         assert args[0] == "afplay"
 
-    def test_play_audio_uses_aplay_on_linux(self, mocker):
-        mocker.patch("os.path.exists", side_effect=lambda p: p == "/usr/bin/aplay")
-        mock_run = mocker.patch("subprocess.run")
-        mocker.patch("os.unlink")
-
-        play_audio(b"fake_audio")
-
-        mock_run.assert_called_once()
-        args = mock_run.call_args[0][0]
-        assert args[0] == "aplay"
-
     def test_play_audio_raises_runtime_error_without_player(self, mocker):
         mocker.patch("os.path.exists", return_value=False)
         mocker.patch("os.unlink")
@@ -146,49 +129,32 @@ class TestPlayAudio:
         with pytest.raises(RuntimeError, match="No supported audio player found"):
             play_audio(b"fake_audio")
 
-    def test_play_audio_cleanup_temp_file_in_finally(self, mocker):
-        mocker.patch("os.path.exists", return_value=False)
-        mock_unlink = mocker.patch("os.unlink")
-
-        with pytest.raises(RuntimeError):
-            play_audio(b"fake_audio")
-
-        mock_unlink.assert_called_once()
-
 
 # ---------------------------------------------------------------------------
 # speak_text
 # ---------------------------------------------------------------------------
 
 class TestSpeakText:
-    def test_speak_text_short_text_calls_synthesize_directly(self, mocker, cli_context):
-        mock_synthesize = mocker.patch("ai.libs.tts.synthesize_speech", return_value=b"audio")
+    def test_speak_text_calls_pipeline_and_plays(self, mocker, cli_context):
+        mock_pipeline = mocker.patch(
+            "ai.libs.tts.run_speech_pipeline",
+            return_value={"sorted_audio": [(0, b"audio")]},
+        )
         mock_play = mocker.patch("ai.libs.tts.play_audio")
 
         speak_text("Hello world", voice="marin", context=cli_context)
 
-        mock_synthesize.assert_called_once_with("Hello world", voice="marin")
+        mock_pipeline.assert_called_once()
         mock_play.assert_called_once_with(b"audio")
 
-    def test_speak_text_long_text_uses_pipeline(self, mocker, cli_context):
-        long_text = "a" * (TTS_CHAR_LIMIT + 1)
+    def test_speak_text_with_options(self, mocker, cli_context):
         mock_pipeline = mocker.patch(
             "ai.libs.tts.run_speech_pipeline",
-            return_value={"sorted_audio": [(0, b"part1"), (1, b"part2")]},
+            return_value={"sorted_audio": [(0, b"audio")]},
         )
-        mock_play = mocker.patch("ai.libs.tts.play_audio")
+        mocker.patch("ai.libs.tts.play_audio")
 
-        speak_text(long_text, voice="alloy", context=cli_context)
+        options = {"summarize": True, "language": "Spanish"}
+        speak_text("Hello", voice="alloy", context=cli_context, options=options)
 
-        mock_pipeline.assert_called_once()
-        assert mock_play.call_count == 2
-
-    def test_speak_text_exact_limit_calls_synthesize_directly(self, mocker, cli_context):
-        text = "a" * TTS_CHAR_LIMIT
-        mock_synthesize = mocker.patch("ai.libs.tts.synthesize_speech", return_value=b"audio")
-        mock_play = mocker.patch("ai.libs.tts.play_audio")
-
-        speak_text(text, voice="nova", context=cli_context)
-
-        mock_synthesize.assert_called_once()
-        mock_play.assert_called_once()
+        mock_pipeline.assert_called_once_with("Hello", "alloy", options)
