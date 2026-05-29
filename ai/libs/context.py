@@ -14,8 +14,8 @@ class DisplayStrategy(ABC):
         pass
 
     @abstractmethod
-    def display_stream(self, stream_generator):
-        """Handles streaming LLM responses."""
+    def display_stream(self, stream_generator) -> str:
+        """Handles streaming LLM responses. Returns the full accumulated response."""
         pass
 
 

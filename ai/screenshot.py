@@ -5,6 +5,7 @@ import pyperclip
 from pathlib import Path
 from .libs.cli import copy_option, get_context_options
 from .libs.llm import invoke_llm_stream
+from .libs.tts import VALID_VOICES, DEFAULT_VOICE, speak_text
 import tempfile
 from datetime import datetime
 
@@ -45,8 +46,10 @@ def process_image_query(context, prompt, base64_image):
 @click.option('-tr', '--translate', is_flag=True, help="Enable translation")
 @click.option('-e', '--explain', is_flag=True, help="Enable explanation")
 @click.option('-p', '--prompt', type=str, help="Provide a custom text prompt")
+@click.option('-s', '--speech', is_flag=True, help="Read the generated response aloud")
+@click.option('-v', '--voice', type=click.Choice(VALID_VOICES), default=DEFAULT_VOICE, help="TTS voice (used with --speech)")
 @copy_option()
-def screenshot(ctx, translate, explain, prompt, copy):
+def screenshot(ctx, translate, explain, prompt, speech, voice, copy):
     context = ctx.obj['context']
     
     filename = generate_temp_capture()
@@ -82,4 +85,7 @@ def screenshot(ctx, translate, explain, prompt, copy):
     
     if copy:
         pyperclip.copy(response)
-    
+
+    if speech and response:
+        context.info("🔊 Synthesizing speech...", fg="cyan")
+        speak_text(response, voice=voice, context=context)
