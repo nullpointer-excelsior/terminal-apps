@@ -1,18 +1,20 @@
-"""Unit tests for ai/speech.py - TTS pipeline, chunking, and audio playback."""
+"""Unit tests for ai/speech.py and ai/libs/tts.py - TTS pipeline, chunking, and audio playback."""
 import pytest
 from unittest.mock import MagicMock, patch
 
-from ai.speech import (
+from ai.libs.tts import (
     calculate_chunks_needed,
     split_node,
     collect_audio_node,
     map_to_synthesis,
     play_audio,
+    TTS_CHAR_LIMIT,
+    TEXT_CHUNK_SEPARATOR,
+)
+from ai.speech import (
     run_summarize,
     run_translate,
     run_clean_markdown,
-    TTS_CHAR_LIMIT,
-    TEXT_CHUNK_SEPARATOR,
 )
 from langgraph.types import Send
 
@@ -41,7 +43,7 @@ class TestSplitNode:
         mock_response = MagicMock()
         mock_response.content = f"part one{TEXT_CHUNK_SEPARATOR}part two{TEXT_CHUNK_SEPARATOR}part three"
         mock_llm.invoke.return_value = mock_response
-        mocker.patch("ai.speech.ChatOpenAI", return_value=mock_llm)
+        mocker.patch("ai.libs.tts.ChatOpenAI", return_value=mock_llm)
 
         state = {"text": "some long text", "num_chunks": 3, "chunks": []}
         result = split_node(state)
@@ -53,7 +55,7 @@ class TestSplitNode:
         mock_response = MagicMock()
         mock_response.content = f"part one{TEXT_CHUNK_SEPARATOR}{TEXT_CHUNK_SEPARATOR}part two"
         mock_llm.invoke.return_value = mock_response
-        mocker.patch("ai.speech.ChatOpenAI", return_value=mock_llm)
+        mocker.patch("ai.libs.tts.ChatOpenAI", return_value=mock_llm)
 
         state = {"text": "some text", "num_chunks": 2, "chunks": []}
         result = split_node(state)
