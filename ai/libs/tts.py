@@ -17,10 +17,14 @@ TEXT_CHUNK_SEPARATOR = "---CHUNK---"
 
 VALID_VOICES = ["alloy", "ash", "ballad", "cedar", "coral", "echo", "fable", "marin", "nova", "onyx", "sage", "shimmer", "verse"]
 DEFAULT_VOICE = "marin"
+VOICE_INSTRUCTIONS = "Speak in a cheerful, very sensual, friendly and positive tone."
 
 SPLIT_TEXT_PROMPT = """You are a text segmentation expert. Split the following text into exactly {num_chunks} parts.
 Rules:
 - Each part must be semantically coherent and self-contained
+- Convert each part into clean, natural spoken text suitable for text-to-speech narration.
+- Remove all markdown or code syntax (headers #, bold **, italic _, code blocks, bullet points, horizontal rules, etc.)
+- Convert lists into flowing sentences or paragraphs
 - Never cut in the middle of a sentence or idea
 - Each part must be under {TTS_CHAR_LIMIT} characters
 - Separate each part with the exact marker: ---CHUNK---
@@ -120,6 +124,7 @@ def synthesize_speech(text: str, voice: str) -> bytes:
     response = client.audio.speech.create(
         model=TTS_MODEL,
         voice=voice,  # type: ignore[arg-type]
+        instructions=VOICE_INSTRUCTIONS,
         input=text,
     )
     return response.content
