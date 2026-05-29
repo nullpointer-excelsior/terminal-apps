@@ -81,6 +81,20 @@ def screenshot(ctx, copy):
         _run_query(ctx, PROMPT_TRANSCRIBE, copy)
 
 
+@screenshot.command(help='Read the screenshot response aloud')
+@click.option('-v', '--voice', type=click.Choice(VALID_VOICES), default=DEFAULT_VOICE, help="TTS voice")
+@click.pass_context
+@copy_option()
+def speech(ctx, voice, copy):
+    context = ctx.obj['context']
+
+    response = _run_query(ctx, PROMPT_TRANSCRIBE, copy)
+
+    if response:
+        context.info("Synthesizing speech...", fg="cyan")
+        speak_text(response, voice=voice, context=context)
+
+
 @screenshot.command(help='Translate text found in the screenshot')
 @click.pass_context
 @copy_option()
@@ -103,15 +117,4 @@ def prompt(ctx, text, copy):
     _run_query(ctx, text, copy)
 
 
-@screenshot.command(help='Read the screenshot response aloud')
-@click.option('-v', '--voice', type=click.Choice(VALID_VOICES), default=DEFAULT_VOICE, help="TTS voice")
-@click.pass_context
-@copy_option()
-def speech(ctx, voice, copy):
-    context = ctx.obj['context']
 
-    response = _run_query(ctx, PROMPT_TRANSCRIBE, copy)
-
-    if response:
-        context.info("Synthesizing speech...", fg="cyan")
-        speak_text(response, voice=voice, context=context)

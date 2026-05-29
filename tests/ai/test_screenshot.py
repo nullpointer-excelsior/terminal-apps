@@ -65,7 +65,7 @@ class TestScreenshotSpeechOption:
         runner = CliRunner()
         result = runner.invoke(
             screenshot,
-            ["--speech"],
+            ["speech"],
             obj=ctx_obj,
             catch_exceptions=False,
         )
@@ -88,7 +88,7 @@ class TestScreenshotSpeechOption:
         runner = CliRunner()
         result = runner.invoke(
             screenshot,
-            ["--speech", "--voice", "nova"],
+            ["speech", "--voice", "nova"],
             obj=ctx_obj,
             catch_exceptions=False,
         )
@@ -134,7 +134,7 @@ class TestScreenshotSpeechOption:
         runner = CliRunner()
         result = runner.invoke(
             screenshot,
-            ["--speech"],
+            ["speech"],
             obj=ctx_obj,
             catch_exceptions=False,
         )
@@ -155,7 +155,7 @@ class TestScreenshotSpeechOption:
         runner = CliRunner()
         result = runner.invoke(
             screenshot,
-            ["--speech"],
+            ["speech"],
             obj={"context": fake_context},
             catch_exceptions=False,
         )
