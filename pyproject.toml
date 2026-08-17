@@ -17,6 +17,8 @@ dependencies = [
     "sounddevice>=0.5.5",
     "soundfile>=0.13.1",
     "langgraph>=1.1.6",
+    "yt-dlp>=2026.7.4",
+    "youtube-transcript-api>=1.2.4",
 ]
 
 [dependency-groups]
