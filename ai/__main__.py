@@ -1,4 +1,4 @@
-from .developer import dev, commit_generator
+from .developer import dev, commit
 from .dependency_scanner import scan_deps
 from .english import english
 from .libs.cli import model_option
@@ -36,7 +36,7 @@ cli.add_command(dev)
 cli.add_command(english)
 cli.add_command(summarize)
 cli.add_command(screenshot)
-cli.add_command(commit_generator)
+cli.add_command(commit)
 cli.add_command(transcribe)
 cli.add_command(scan_deps)
 cli.add_command(speech)

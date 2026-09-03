@@ -12,7 +12,7 @@ This repository contains a collection of command-line tools powered by AI, desig
     -   `english`: An English language tutor.
     -   `summarize`: Summarize text with customizable parameters.
     -   `screenshot`: Capture screenshots and process them with AI.
-    -   `commit-generator`: Generate semantic commit messages.
+    -   `commit`: Generate semantic commit messages.
     -   `transcribe`: Transcribe audio files to text.
     -   `scan-deps`: Scan a file for internal dependencies using LangGraph.
     -   `speech`: Convert text or markdown files to speech and play them.

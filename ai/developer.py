@@ -76,7 +76,7 @@ def execute_git_commit(message: str):
 @click.command(help='Commit message generator')
 @click.pass_context
 @copy_option()
-def commit_generator(ctx, copy):
+def commit(ctx, copy):
     context = ctx.obj['context']
     diff = execute_git_diff()
     if not diff:
