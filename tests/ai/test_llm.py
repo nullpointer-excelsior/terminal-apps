@@ -35,7 +35,6 @@ class TestGetLlm:
         result = get_llm("gpt4.1n")
         mock_init.assert_called_once_with(
             model="openai:gpt-4.1-nano",
-            temperature=0.7,
         )
         assert result is mock_llm
 

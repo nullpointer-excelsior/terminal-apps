@@ -8,12 +8,13 @@ MODEL_ALIASES = {
     "gpt4.1n": "openai:gpt-4.1-nano",
     "gpt4.1m": "openai:gpt-4.1-mini",
     "gpt4.1": "openai:gpt-4.1",
-    "gpt5m": "openai:gpt-5-mini",
+    "gpt5m": "openai:gpt-6-luna",
+    "luna": "openai:gpt-6-luna",
     "gemini": "google-genai:gemini-3.1-pro-preview",
     "gemini-flash": "google-genai:gemini-3-flash-preview",
 }
 
-DEFAULT_MODEL = "openai:gpt-5-mini"
+DEFAULT_MODEL = "openai:gpt-6-luna"
 
 
 class AIInfrastructureError(Exception):
@@ -55,9 +56,10 @@ def get_llm(model: str, streaming: bool = False) -> Any:
     try:
         # Use LangChain's unified factory for provider-agnostic instantiation
         # The factory automatically handles provider-specific configuration
+        # Temperature is intentionally omitted: GPT-6 family models reject
+        # any value other than the provider default (1).
         llm = init_chat_model(
             model=resolved_model,
-            temperature=0.7,
         )
         
         # Configure streaming if requested
